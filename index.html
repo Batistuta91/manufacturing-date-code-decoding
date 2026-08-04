@@ -1,5 +1,3 @@
-
-
 <!DOCTYPE html>
 <html lang="he">
 <head>
@@ -577,9 +575,19 @@
                     };
                     const month = monthMap[monthCode];
                     result = (year && month) ? `${translations[language].result} ${month}-${year}` : translations[language].invalidFormat.replace('{manufacturer}', 'PANASONIC');
-                } else if ([4, 5, 6, 7, 8].includes(dateCode.length)) {
-                    const yearCode = dateCode.charAt(dateCode.length === 4 ? 0 : dateCode.length === 5 ? 0 : dateCode.length === 6 ? 0 : 2);
-                    const weekCode = dateCode.length === 4 ? dateCode.charAt(1) : dateCode.substring(dateCode.length === 5 ? 1 : 3, dateCode.length === 5 ? 3 : 5);
+                } else if (dateCode.length === 5) {
+                    // פורמט: שנה(1) + שבוע(2) + מספר עוקב/lot (1, לא מפוענח) + קוד מפעל (1, לא מפוענח)
+                    // דוגמה: 1 09 a Q  ->  שנה 2021, שבוע 09
+                    const yearCode = dateCode.charAt(0);
+                    const weekCode = dateCode.substring(1, 3);
+                    const year = 2020 + parseInt(yearCode, 10);
+                    const week = parseInt(weekCode, 10);
+                    result = (!isNaN(year) && week >= 1 && week <= 53)
+                        ? `${translations[language].result} שבוע ${week}, שנה ${year}`
+                        : translations[language].invalidFormat.replace('{manufacturer}', 'PANASONIC');
+                } else if ([4, 6, 7, 8].includes(dateCode.length)) {
+                    const yearCode = dateCode.charAt(dateCode.length === 4 ? 0 : dateCode.length === 6 ? 0 : 2);
+                    const weekCode = dateCode.length === 4 ? dateCode.charAt(1) : dateCode.substring(3, 5);
                     const decoded = dateCode.length === 4 ? decodePanasonicMonth(yearCode, weekCode) : decodePanasonicWeek(yearCode, weekCode);
                     result = decoded ? `${translations[language].result} ${translations[language].month} ${decoded.month}, ${decoded.year}` : translations[language].invalidFormat.replace('{manufacturer}', 'PANASONIC');
                 } else {
@@ -1034,6 +1042,13 @@ return result;
                             1: 'Year',
                             2: 'Month'
                         }
+                    },
+                    5: {
+                        map: {
+                            1: 'Year',
+                            2: 'Week',
+                            3: 'Week'
+                        }
                     }
                 }
             },
@@ -1353,12 +1368,3 @@ document.getElementById('dateCodeForm').addEventListener('submit', function(even
     </script>
 </body>
 </html>
-
-
-
-
-
-
-
-
-
