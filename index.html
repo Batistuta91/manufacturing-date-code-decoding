@@ -560,6 +560,14 @@
 
         .scanner-chip:hover { background-color: var(--accent); color: #fdfbf6; }
 
+        .chip-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+            justify-content: center;
+            margin-top: 0.5rem;
+        }
+
         #scannerHint {
             font-size: 0.82rem;
             color: var(--ink-muted);
@@ -6924,12 +6932,32 @@ const ALL_RULES = []
     });
 
     /* ==========================================================================
-       סריקת ברקוד - מצלמה חיה + גיבוי קובץ תמונה (Quagga)
+       סריקת ברקוד - מנוע ראשי: BarcodeDetector הילידי של הדפדפן (אותו מנוע זיהוי
+       שמפעיל את Chrome/Google בפועל, תומך גם ב-1D וגם ב-2D, ומחזיר את כל
+       הברקודים שנמצאו בפריים אחד - בדיוק מה שצריך כשיש כמה ברקודים על תווית אחת).
+       מנוע גיבוי: Quagga (רק כשאין BarcodeDetector בדפדפן - למשל Firefox/Safari) -
+       תומך רק ב-1D ומחזיר תוצאה אחת בכל פעם.
        ========================================================================== */
     const SCANNER_READERS = ['code_128_reader', 'ean_reader', 'code_39_reader', 'upc_reader'];
     let scannerLiveActive = false;
-    let scannerDetections = {}; // code -> { count, lastSeen, node }
+    let scannerUsingNative = false;
+    let scannerDetections = {}; // code -> { lastSeen, node }
     let scannerCleanupInterval = null;
+    let scannerStream = null;
+    let scannerVideoEl = null;
+    let scannerRAF = null;
+    let nativeDetectorPromise = null;
+
+    // מחזיר instance של BarcodeDetector הילידי אם הדפדפן תומך, אחרת null (לעולם לא זורק)
+    function getNativeDetector() {
+        if (!('BarcodeDetector' in window)) return Promise.resolve(null);
+        if (!nativeDetectorPromise) {
+            nativeDetectorPromise = BarcodeDetector.getSupportedFormats()
+                .then(function (formats) { return new BarcodeDetector({ formats: formats }); })
+                .catch(function () { return null; });
+        }
+        return nativeDetectorPromise;
+    }
 
     function applyScannerTexts() {
         document.getElementById('scannerTitle').textContent = t('scannerTitle');
@@ -6951,11 +6979,84 @@ const ALL_RULES = []
         document.getElementById('scannerOverlay').className = 'visible';
         applyScannerTexts();
 
-        if (!cameraAvailable() || typeof Quagga === 'undefined') {
+        if (!cameraAvailable()) {
             document.getElementById('scannerHint').textContent = t('scannerNoCamera');
             return;
         }
 
+        getNativeDetector().then(function (detector) {
+            if (detector) {
+                scannerUsingNative = true;
+                startNativeLiveScan(detector);
+            } else if (typeof Quagga !== 'undefined') {
+                scannerUsingNative = false;
+                startQuaggaLiveScan();
+            } else {
+                document.getElementById('scannerHint').textContent = t('scannerNoCamera');
+            }
+        });
+    }
+
+    // ---------- מנוע ראשי: BarcodeDetector ----------
+    function startNativeLiveScan(detector) {
+        const viewport = document.getElementById('scannerViewport');
+        viewport.innerHTML = '';
+        const video = document.createElement('video');
+        video.setAttribute('playsinline', '');
+        video.setAttribute('autoplay', '');
+        video.muted = true;
+        const canvas = document.createElement('canvas');
+        viewport.appendChild(video);
+        viewport.appendChild(canvas);
+        scannerVideoEl = video;
+
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } } }).then(function (stream) {
+            scannerStream = stream;
+            video.srcObject = stream;
+            return video.play();
+        }).then(function () {
+            scannerLiveActive = true;
+            document.getElementById('scannerHint').textContent = t('scannerHintSearching');
+            scannerCleanupInterval = setInterval(pruneStaleDetections, 700);
+            nativeScanLoop(detector, video, canvas);
+        }).catch(function () {
+            document.getElementById('scannerHint').textContent = t('scannerPermissionDenied');
+        });
+    }
+
+    function nativeScanLoop(detector, video, canvas) {
+        function loop() {
+            if (!scannerLiveActive) return;
+            if (video.readyState >= 2 && video.videoWidth) {
+                if (canvas.width !== video.videoWidth) canvas.width = video.videoWidth;
+                if (canvas.height !== video.videoHeight) canvas.height = video.videoHeight;
+                detector.detect(video).then(function (barcodes) {
+                    const ctx = canvas.getContext('2d');
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    barcodes.forEach(function (b) {
+                        drawBarcodeBox(ctx, b.cornerPoints);
+                        if (b.rawValue) registerDetection(b.rawValue);
+                    });
+                }).catch(function () { /* frame skipped - ignore */ });
+            }
+            scannerRAF = requestAnimationFrame(loop);
+        }
+        loop();
+    }
+
+    function drawBarcodeBox(ctx, points) {
+        if (!points || points.length < 2) return;
+        ctx.strokeStyle = '#2bd9c2';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, points[0].y);
+        for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+        ctx.closePath();
+        ctx.stroke();
+    }
+
+    // ---------- מנוע גיבוי: Quagga (רק כשאין BarcodeDetector) ----------
+    function startQuaggaLiveScan() {
         Quagga.init({
             inputStream: {
                 name: 'Live',
@@ -7002,6 +7103,7 @@ const ALL_RULES = []
         });
     }
 
+    // ---------- משותף: ניהול "כדורי" הברקודים המזוהים ----------
     function pruneStaleDetections() {
         const now = Date.now();
         let changed = false;
@@ -7044,12 +7146,18 @@ const ALL_RULES = []
     function closeScanner() {
         document.getElementById('scannerOverlay').className = '';
         if (scannerCleanupInterval) { clearInterval(scannerCleanupInterval); scannerCleanupInterval = null; }
-        if (scannerLiveActive && typeof Quagga !== 'undefined') {
+        if (scannerRAF) { cancelAnimationFrame(scannerRAF); scannerRAF = null; }
+        if (scannerStream) {
+            try { scannerStream.getTracks().forEach(function (tr) { tr.stop(); }); } catch (e) { /* ignore */ }
+            scannerStream = null;
+        }
+        if (scannerLiveActive && !scannerUsingNative && typeof Quagga !== 'undefined') {
             try { Quagga.stop(); } catch (e) { /* ignore */ }
             try { Quagga.offDetected(); Quagga.offProcessed(); } catch (e) { /* ignore */ }
         }
         scannerLiveActive = false;
         scannerDetections = {};
+        scannerVideoEl = null;
         document.getElementById('scannerViewport').innerHTML = '';
     }
 
@@ -7062,7 +7170,54 @@ const ALL_RULES = []
 
     document.getElementById('resetBtn').addEventListener('click', resetTool);
 
-    // גיבוי: בחירת קובץ תמונה בודד (למחשב, או כשאין מצלמה זמינה) - סריקה חד-פעמית של כל התמונה
+    // ---------- גיבוי לבחירת קובץ תמונה בודד (למחשב, או כשאין מצלמה זמינה) ----------
+    // גם כאן: קודם מנסים BarcodeDetector הילידי (מזהה את *כל* הברקודים בתמונה בבת אחת
+    // ומציג אותם כ"כדורים" לבחירה - בדיוק כמו בתווית עם כמה ברקודים), ורק אם אין
+    // תמיכה בדפדפן חוזרים ל-Quagga.decodeSingle (תוצאה אחת בלבד).
+    function renderImageBarcodeChips(listEl, barcodes) {
+        listEl.innerHTML = '';
+        const intro = document.createElement('p');
+        intro.textContent = t('scannerHintFound');
+        listEl.appendChild(intro);
+        const row = document.createElement('div');
+        row.className = 'chip-row';
+        barcodes.forEach(function (code) {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'scanner-chip';
+            chip.textContent = code;
+            chip.addEventListener('click', function () {
+                document.getElementById('dateCode').value = code;
+                document.getElementById('dateCode').dispatchEvent(new Event('input'));
+                listEl.innerHTML = '';
+                document.getElementById('dateCodeForm').dispatchEvent(new Event('submit', { cancelable: true }));
+            });
+            row.appendChild(chip);
+        });
+        listEl.appendChild(row);
+    }
+
+    function decodeImageWithQuagga(dataUrl, listEl) {
+        if (typeof Quagga === 'undefined') {
+            listEl.textContent = t('barcodeNotDetected');
+            return;
+        }
+        Quagga.decodeSingle({
+            src: dataUrl,
+            numOfWorkers: 0,
+            inputStream: { size: 1600 },
+            decoder: { readers: SCANNER_READERS }
+        }, function (result) {
+            if (result && result.codeResult && result.codeResult.code) {
+                document.getElementById('dateCode').value = result.codeResult.code;
+                document.getElementById('dateCode').dispatchEvent(new Event('input'));
+                listEl.textContent = t('barcodeDetected') + result.codeResult.code;
+            } else {
+                listEl.textContent = t('barcodeNotDetected');
+            }
+        });
+    }
+
     document.getElementById('imageInput').addEventListener('change', function (e) {
         const file = e.target.files && e.target.files[0];
         const listEl = document.getElementById('barcode-list');
@@ -7082,23 +7237,20 @@ const ALL_RULES = []
             const img = new Image();
             img.onerror = function () { listEl.textContent = t('imageLoadError'); };
             img.onload = function () {
-                if (typeof Quagga === 'undefined') {
-                    listEl.textContent = t('barcodeNotDetected');
-                    return;
-                }
-                Quagga.decodeSingle({
-                    src: ev.target.result,
-                    numOfWorkers: 0,
-                    inputStream: { size: 1600 },
-                    decoder: { readers: SCANNER_READERS }
-                }, function (result) {
-                    if (result && result.codeResult && result.codeResult.code) {
-                        document.getElementById('dateCode').value = result.codeResult.code;
-                        document.getElementById('dateCode').dispatchEvent(new Event('input'));
-                        listEl.textContent = t('barcodeDetected') + result.codeResult.code;
-                    } else {
-                        listEl.textContent = t('barcodeNotDetected');
-                    }
+                getNativeDetector().then(function (detector) {
+                    if (!detector) { decodeImageWithQuagga(ev.target.result, listEl); return; }
+                    detector.detect(img).then(function (barcodes) {
+                        const codes = barcodes.map(function (b) { return b.rawValue; }).filter(Boolean);
+                        if (codes.length === 0) {
+                            listEl.textContent = t('barcodeNotDetected');
+                        } else if (codes.length === 1) {
+                            document.getElementById('dateCode').value = codes[0];
+                            document.getElementById('dateCode').dispatchEvent(new Event('input'));
+                            listEl.textContent = t('barcodeDetected') + codes[0];
+                        } else {
+                            renderImageBarcodeChips(listEl, codes);
+                        }
+                    }).catch(function () { decodeImageWithQuagga(ev.target.result, listEl); });
                 });
             };
             img.src = ev.target.result;
