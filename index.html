@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="he">
 <head>
     <meta charset="UTF-8">
@@ -6942,6 +6942,8 @@ const ALL_RULES = []
     let scannerLiveActive = false;
     let scannerUsingNative = false;
     let scannerDetections = {}; // code -> { lastSeen, node }
+    let scannerCandidates = {}; // code -> מספר "פגיעות" זמניות לפני אישור (מסנן קריאות שגויות חד-פעמיות מטשטוש תנועה)
+    const SCANNER_CONFIRM_THRESHOLD = 2;
     let scannerCleanupInterval = null;
     let scannerStream = null;
     let scannerVideoEl = null;
@@ -6975,6 +6977,7 @@ const ALL_RULES = []
 
     function openScanner() {
         scannerDetections = {};
+        scannerCandidates = {};
         document.getElementById('scannerChips').innerHTML = '';
         document.getElementById('scannerOverlay').className = 'visible';
         applyScannerTexts();
@@ -7010,7 +7013,14 @@ const ALL_RULES = []
         viewport.appendChild(canvas);
         scannerVideoEl = video;
 
-        navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } } }).then(function (stream) {
+        navigator.mediaDevices.getUserMedia({
+            video: {
+                facingMode: { ideal: 'environment' },
+                width: { ideal: 1920 },
+                height: { ideal: 1080 },
+                advanced: [{ focusMode: 'continuous' }]
+            }
+        }).then(function (stream) {
             scannerStream = stream;
             video.srcObject = stream;
             return video.play();
@@ -7035,7 +7045,7 @@ const ALL_RULES = []
                     ctx.clearRect(0, 0, canvas.width, canvas.height);
                     barcodes.forEach(function (b) {
                         drawBarcodeBox(ctx, b.cornerPoints);
-                        if (b.rawValue) registerDetection(b.rawValue);
+                        if (b.rawValue) candidateSeen(b.rawValue);
                     });
                 }).catch(function () { /* frame skipped - ignore */ });
             }
@@ -7104,6 +7114,20 @@ const ALL_RULES = []
     }
 
     // ---------- משותף: ניהול "כדורי" הברקודים המזוהים ----------
+    // מסנן קריאה שגויה חד-פעמית (למשל מטשטוש תנועה) - קוד מוצג כ"כדור" רק אחרי
+    // שנקלט לפחות SCANNER_CONFIRM_THRESHOLD פעמים (לא בהכרח רצופות).
+    function candidateSeen(code) {
+        if (scannerDetections[code]) {
+            scannerDetections[code].lastSeen = Date.now();
+            return;
+        }
+        scannerCandidates[code] = (scannerCandidates[code] || 0) + 1;
+        if (scannerCandidates[code] >= SCANNER_CONFIRM_THRESHOLD) {
+            delete scannerCandidates[code];
+            registerDetection(code);
+        }
+    }
+
     function pruneStaleDetections() {
         const now = Date.now();
         let changed = false;
@@ -7157,6 +7181,7 @@ const ALL_RULES = []
         }
         scannerLiveActive = false;
         scannerDetections = {};
+        scannerCandidates = {};
         scannerVideoEl = null;
         document.getElementById('scannerViewport').innerHTML = '';
     }
