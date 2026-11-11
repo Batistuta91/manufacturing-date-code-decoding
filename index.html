@@ -4248,6 +4248,31 @@ const RULES_MIDTAIL_A = [
     example: "150203GC01500 → 03/02/2015",
     charTemplate: "YYMMDD......."
   },
+  {
+    id: "HUAJIE-R2-PREFIX-YYMMDD",
+    supplier: "huajie",
+    supplierLabel: "HUA-JIE",
+    family: "LOT NO עם ספרת קידומת (X + YYMMDD + קוד אותיות + מספר סידורי)",
+    precision: "day",
+    confidence: "high",
+    sources: ["מייל ספק HUA-JIE (11/2026): ברקוד 'TSHA-21JL 3260929GP0070 3000'"],
+    notes: "אושר ע\"י הספק: בברקוד TSHA-21JL 3260929GP0070 3000 קוד התאריך נמצא במחרוזת השנייה (3260929GP0070) - הספרות 260929 הן YYMMDD = 29/09/2026. הספרה הראשונה (3) היא קידומת שאינה חלק מהתאריך. ניתן להזין את המחרוזת לבדה או את כל שורת הברקוד.",
+    match: function(code) {
+        return /(?:^|\s)\d\d{6}[A-Za-z]{1,3}\d+(?:\s|$)/.test(String(code).trim());
+    },
+    decode: function(code) {
+        const m = /(?:^|\s)\d(\d{2})(\d{2})(\d{2})[A-Za-z]{1,3}\d+(?:\s|$)/.exec(String(code).trim());
+        if (!m) return null;
+        const year = 2000 + parseInt(m[1], 10);
+        const month = parseInt(m[2], 10);
+        const day = parseInt(m[3], 10);
+        if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+        return { year: year, month: month, day: day };
+    },
+    pattern: "XYYMMDDccsss...",
+    example: "3260929GP0070 → 29/09/2026",
+    charTemplate: ".YYMMDD......"
+  },
 
   // ---------- JAMICON (Kaimei Electronic Co., Ltd.) ----------
   {
