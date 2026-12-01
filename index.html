@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>מפענח תאריך ייצור</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Hebrew:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    
+    
     <style>
         :root {
             --bg: #f0ede4;
@@ -655,7 +655,7 @@
         </div>
     </div>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/quagga/0.12.1/quagga.min.js"></script>
+    
     <script>
     /* ==========================================================================
        תרגומים (UI strings)
@@ -2059,6 +2059,64 @@ const RULES_HITANO = [
     pattern: "GCI-Y(Y)MDDxx",
     example: "GCI-7E11002 → 11/05/2017",
     charTemplate: "....YMDD..."
+  },
+
+  // R1B — same lot scheme as R1 with the "HCI" prefix (newer labels, 2026). Separate rule so R1 stays unchanged.
+  {
+    id: "HITANO-R1B-HCI-LOTNO-DAY",
+    supplier: "hitano",
+    supplierLabel: "HITANO",
+    family: "Aluminum Electrolytic / Film / Ceramic Capacitors — \"HCI\" Lot No. (L/N) scheme, same structure as GCI (R1)",
+    precision: "day",
+    confidence: "high",
+    sources: ["צילומי מדבקות מהמחסן 12/2026 (label_scanner/PIC): L/N HCI-26H27006 עם תאריך מודפס 2026/08/27 על אותה מדבקה; HCI-26E20007, HCI-26F10005, HCI-26F05001"],
+    notes: "אומת מול מדבקה: L/N HCI-26H27006 ולידו מודפס 2026/08/27 (26=2026, H=אוגוסט, 27=יום). מבנה זהה ל-GCI (R1): שנה דו-ספרתית + אות חודש A-L + יום + מספר רץ. המדבקות נראו על סדרות EHV, EXR, MER ו-R15W.",
+    match: function (code) {
+      if (typeof code !== "string") return false;
+      return /^HCI-\d{2}[A-L]\d{2}[A-Za-z0-9]{2,6}$/i.test(code.trim());
+    },
+    decode: function (code) {
+      if (typeof code !== "string") return null;
+      const m = /^HCI-(\d{2})([A-L])(\d{2})([A-Za-z0-9]{2,6})$/i.exec(code.trim());
+      if (!m) return null;
+      const monthMap = { A: 1, B: 2, C: 3, D: 4, E: 5, F: 6, G: 7, H: 8, I: 9, J: 10, K: 11, L: 12 };
+      const month = monthMap[m[2].toUpperCase()];
+      const day = parseInt(m[3], 10);
+      if (!month || isNaN(day) || day < 1 || day > 31) return null;
+      return { year: 2000 + parseInt(m[1], 10), month: month, day: day };
+    },
+    pattern: "HCI-YYMDDxxx",
+    example: "HCI-26H27006 → 27/08/2026",
+    charTemplate: "....YYMDD..."
+  },
+
+  // R1C — same lot scheme without the factory-code prefix (newer MLCC labels, e.g. L/N 26G06003).
+  {
+    id: "HITANO-R1C-NOPREFIX-LOTNO-DAY",
+    supplier: "hitano",
+    supplierLabel: "HITANO",
+    family: "Lot No. (L/N) ללא קוד מפעל - שנה דו-ספרתית + אות חודש A-L + יום + קוד QC (מבנה GCI/HCI בלי הקידומת)",
+    precision: "day",
+    confidence: "medium",
+    sources: ["HITANO--GCI – 23I22002.pdf (GCI=factory code, 23=year, I=month, 22=date, 002=QC code)", "צילום מדבקה מהמחסן 12/2026: L/N 26G06003"],
+    notes: "מבנה זהה למסמך HITANO (GCI-23I22002 = 22/09/2023) בלי קוד המפעל. לא אומת ישירות מול הספק. על אותה מדבקה מודפס גם 2026/09/02 - בתווית HITANO לשבבים המודפס מוגדר במסמך הספק כ-'Date code' (HITANO D.C-for this label.jpg), ולכן ייתכן שהוא תאריך הייצור וה-L/N הוא תאריך האצווה.",
+    match: function (code) {
+      if (typeof code !== "string") return false;
+      return /^\d{2}[A-L]\d{2}\d{3}$/i.test(code.trim());
+    },
+    decode: function (code) {
+      if (typeof code !== "string") return null;
+      const m = /^(\d{2})([A-L])(\d{2})\d{3}$/i.exec(code.trim());
+      if (!m) return null;
+      const monthMap = { A: 1, B: 2, C: 3, D: 4, E: 5, F: 6, G: 7, H: 8, I: 9, J: 10, K: 11, L: 12 };
+      const month = monthMap[m[2].toUpperCase()];
+      const day = parseInt(m[3], 10);
+      if (!month || day < 1 || day > 31) return null;
+      return { year: 2000 + parseInt(m[1], 10), month: month, day: day };
+    },
+    pattern: "YYMDDqqq",
+    example: "26G06003 → 06/07/2026",
+    charTemplate: "YYMDD..."
   },
 
   // R2 — ELV101M16RC on-body D.C. print, 2006-era scheme (contradicts R1 for the SAME part number in later docs — kept separate, not resolved).
@@ -6574,12 +6632,145 @@ const RULES_LONGTAIL = [
       const year = 2020 + parseInt(code.charAt(0), 10);
       return { year: year, week: start };
     }
+  },
+
+  // ---------- POWER PLAZA ----------
+  {
+    id: "POWERPLAZA-R1-LOT-YYMM",
+    supplier: "powerplaza",
+    supplierLabel: "POWER PLAZA",
+    family: "מספר LOT בן 9 ספרות (מודפס ללא כותרת מתחת לדגם, למשל PD25-24-1212)",
+    precision: "month",
+    confidence: "medium",
+    sources: ["מייל ספק POWER PLAZA (12/2026): lot 221211463 - 'The first 4 digits is year22-month12 of production starting with material order'"],
+    notes: "4 הספרות הראשונות = YYMM של תחילת הייצור (הזמנת חומרים); 5 האחרונות = מספר רץ. לפי הספק: בדגמים בייצור שוטף התאריך קרוב לייצור הסופי, אבל בייצור לפי הזמנה ההרכבה והמשלוח יכולים להיות חודשים אחרי (lot 221211463: חומרים 12/2022, SMT ואריזה 03/2023, משלוח 03/04/2023). בחלק מהמדבקות מודפס גם 'YYYY / MM' (למשל 2023 / 03) - זה חודש ה-SMT/אריזה וקרוב יותר לייצור בפועל.",
+    match: function (code) {
+      return /^\d{9}$/.test(String(code).trim());
+    },
+    decode: function (code) {
+      const m = /^(\d{2})(\d{2})\d{5}$/.exec(String(code).trim());
+      if (!m) return null;
+      const month = parseInt(m[2], 10);
+      if (month < 1 || month > 12) return null;
+      return { year: 2000 + parseInt(m[1], 10), month: month };
+    },
+    pattern: "YYMMnnnnn",
+    example: "221211463 → 12/2022",
+    charTemplate: "YYMM....."
   }
 ];
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = RULES_LONGTAIL;
 }
+
+// ===== WAREHOUSE_2026 =====
+// כללים שנבנו מצילומי מדבקות אמיתיות במחסן (100 תמונות, 01/12/2026, label_scanner/PIC).
+// כל כלל מפענח את הפורמט כפי שהוא מודפס על המדבקה ליד הכותרת שמצוינת ב-family.
+// confidence "high" = התאריך מודפס במפורש, או שאומת מול תאריך נוסף על אותה מדבקה (חותמת QC / LOT);
+// "medium" = פורמט תקני שזוהה מהמדבקה אך ללא אימות נוסף.
+const WH26 = (function () {
+  const MON = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12 };
+  function okDay(y, m, d) { return m >= 1 && m <= 12 && d >= 1 && d <= 31 && new Date(y, m - 1, d).getMonth() === m - 1; }
+  function s(code) { return String(code == null ? "" : code).trim().toUpperCase(); }
+  // Single year digit -> the most recent year ending in that digit that is not in the future
+  // (the same approach as the existing rule that says "decode() assumes the nearest non-future year").
+  function nearestYear(digit, month) {
+    const now = new Date(), cy = now.getFullYear();
+    let y = cy - ((cy - digit) % 10 + 10) % 10;
+    if (y === cy && month && month > now.getMonth() + 1) y -= 10;
+    return y;
+  }
+  const dec = {
+    // 2026.10.17 / 2026/09/23 / 2026-09-04
+    YMD: function (c) { const m = /^(20\d{2})\s*[.\/-]\s*(\d{1,2})\s*[.\/-]\s*(\d{1,2})$/.exec(s(c)); if (!m || !okDay(+m[1], +m[2], +m[3])) return null; return { year: +m[1], month: +m[2], day: +m[3] }; },
+    // 20260824
+    YYYYMMDD: function (c) { const m = /^(20\d{2})(\d{2})(\d{2})$/.exec(s(c)); if (!m || !okDay(+m[1], +m[2], +m[3])) return null; return { year: +m[1], month: +m[2], day: +m[3] }; },
+    // 20260317-0067MO / 20210716006 (date + suffix)
+    YYYYMMDD_SFX: function (c) { const m = /^(20\d{2})(\d{2})(\d{2})(?:-?[A-Z0-9]{2,8})$/.exec(s(c)); if (!m || !okDay(+m[1], +m[2], +m[3])) return null; return { year: +m[1], month: +m[2], day: +m[3] }; },
+    // 260908
+    YYMMDD: function (c) { const m = /^(\d{2})(\d{2})(\d{2})$/.exec(s(c)); if (!m || !okDay(2000 + +m[1], +m[2], +m[3])) return null; return { year: 2000 + +m[1], month: +m[2], day: +m[3] }; },
+    // 250509002 (YYMMDD + 3-digit serial)
+    YYMMDD_NNN: function (c) { const m = /^(\d{2})(\d{2})(\d{2})\d{3}$/.exec(s(c)); if (!m || !okDay(2000 + +m[1], +m[2], +m[3])) return null; return { year: 2000 + +m[1], month: +m[2], day: +m[3] }; },
+    // 07.01.2025
+    DMY: function (c) { const m = /^(\d{1,2})\.(\d{1,2})\.(20\d{2})$/.exec(s(c)); if (!m || !okDay(+m[3], +m[2], +m[1])) return null; return { year: +m[3], month: +m[2], day: +m[1] }; },
+    // 2025/NOV/25
+    YMOND: function (c) { const m = /^(20\d{2})\s*[\/.-]\s*([A-Z]{3})\s*[\/.-]\s*(\d{1,2})$/.exec(s(c)); if (!m || !MON[m[2]] || !okDay(+m[1], MON[m[2]], +m[3])) return null; return { year: +m[1], month: MON[m[2]], day: +m[3] }; },
+    // 2639
+    YYWW: function (c) { const m = /^(\d{2})(\d{2})$/.exec(s(c)); if (!m || +m[2] < 1 || +m[2] > 53) return null; return { year: 2000 + +m[1], week: +m[2] }; },
+    // 2521 = week 25 of 2021
+    WWYY: function (c) { const m = /^(\d{2})(\d{2})$/.exec(s(c)); if (!m || +m[1] < 1 || +m[1] > 53) return null; return { year: 2000 + +m[2], week: +m[1] }; },
+    // 202642W
+    YYYYWW_X: function (c) { const m = /^(20\d{2})(\d{2})[A-Z]?$/.exec(s(c)); if (!m || +m[2] < 1 || +m[2] > 53) return null; return { year: +m[1], week: +m[2] }; },
+    // B51I-25090616 / D33V-24060109 (4-char plant code + YYMM + internal number) - per CVILUX- DC.pdf (T51G-15040020 = 4/2015)
+    CVILUX_LOT: function (c) { const m = /^[A-Z0-9]{4}-(\d{2})(\d{2})\d{4}$/.exec(s(c)); if (!m || +m[2] < 1 || +m[2] > 12) return null; return { year: 2000 + +m[1], month: +m[2] }; },
+    // GTE5120083 / GFE5060283 (series letters + year digit + MM + serial) - CONQUER--D.C.pdf: "This rule of Lot number will be applied to all Conquer products"
+    CONQUER_LOT: function (c) { const m = /^([A-Z]{2,3})(\d)(\d{2})\d{3,4}$/.exec(s(c)); if (!m || m[1] === "SET" || +m[3] < 1 || +m[3] > 12) return null; return { year: nearestYear(+m[2], +m[3]), month: +m[3] }; },
+    // S134260622 (letter + 3 digits + YYMMDD) - CONQUER QC-pass / LOT code that ends with the barcode date code
+    CONQUER_S_YYMMDD: function (c) { const m = /^[A-Z]\d{3}(\d{2})(\d{2})(\d{2})$/.exec(s(c)); if (!m || !okDay(2000 + +m[1], +m[2], +m[3])) return null; return { year: 2000 + +m[1], month: +m[2], day: +m[3] }; },
+    // 6407 (year digit + week + 1 digit) - PANJIT (9D) Date Code, decade = most recent non-future
+    PANJIT_YWWX: function (c) { const m = /^(\d)(\d{2})(\d)$/.exec(s(c)); if (!m || +m[2] < 1 || +m[2] > 53) return null; const y = nearestYear(+m[1]); return { year: y, week: +m[2] }; },
+    // RMK 60603 (year digit + MM + DD) - same scheme as SEMTECH-R1, decade = most recent non-future
+    SEMTECH_RMK: function (c) { const m = /^(?:RMK[\s-]?)?(\d)(\d{2})(\d{2})$/.exec(s(c).replace(/\s+/g, " ")); if (!m) return null; const y = nearestYear(+m[1], +m[2]); if (!okDay(y, +m[2], +m[3])) return null; return { year: y, month: +m[2], day: +m[3] }; },
+    // 6HHJ1 / 9BN01 (year digit + month letter + day code) - BELLWETHER table, decade = most recent non-future
+    BELLWETHER_NEAR: function (c) { const raw = String(c == null ? "" : c).trim(); if (typeof bellwetherDecodeCore !== "function" || !BELLWETHER_MATCH_RE.test(raw)) return null; const core = bellwetherDecodeCore(raw); if (!core) return null; return { year: nearestYear(core.yearDigit, core.month), month: core.month, day: core.day }; },
+    // NN510-260910007-0921 / CC315-26092400101-0926 (series code + YYMMDD + serial + MMDD)
+    L3_DC: function (c) { const m = /^[A-Z]{1,3}\d{3}-(\d{2})(\d{2})(\d{2})\d{3,5}-\d{4}$/.exec(s(c)); if (!m || !okDay(2000 + +m[1], +m[2], +m[3])) return null; return { year: 2000 + +m[1], month: +m[2], day: +m[3] }; }
+  };
+  const PREC = { YYWW: "week", WWYY: "week", YYYYWW_X: "week", CVILUX_LOT: "month", CONQUER_LOT: "month", PANJIT_YWWX: "week" };
+  const SRC = {
+    CVILUX_LOT: "CVILUX- DC.pdf + צילומי מחסן 01/12/2026", CONQUER_LOT: "CONQUER--D.C.pdf + צילום מחסן 01/12/2026",
+    SEMTECH_RMK: "SEMTECH--D.C.pdf, SEMTECH--30531--D.pdf", BELLWETHER_NEAR: "BELLWETHER -- D.C.pdf, Bellwether - D.pdf"
+  };
+  function rule(id, supplier, label, family, kind, example, confidence, notes) {
+    const d = dec[kind];
+    return {
+      id: id, supplier: supplier, supplierLabel: label, family: family,
+      precision: PREC[kind] || "day", confidence: confidence,
+      sources: [SRC[kind] || "צילום מדבקה מהמחסן 01/12/2026 (label_scanner/PIC)"],
+      notes: notes,
+      match: function (code) { return !!d(code); },
+      decode: function (code) { return d(code); },
+      pattern: kind, example: example
+    };
+  }
+  return [
+    // ספקים חדשים
+    rule("AMTEK-WH1-DATE-YYWW", "amtek", "AMTEK", "שדה DATE: שנה + שבוע", "YYWW", "2639 → שבוע 39, 2026", "medium", "מדבקות מגשים (57DBDS1F, 57DBDS1M): DATE 2639, 2631."),
+    rule("AMTEK-WH2-DATE-YYYYMONDD", "amtek", "AMTEK", "שדה DATE: שנה/חודש באותיות/יום", "YMOND", "2025/NOV/25 → 25/11/2025", "high", "מדבקת 5PH1RDA25: DATE 2025/NOV/25."),
+    rule("ANYTEK-WH1-DATE-YMD", "anytek", "ANYTEK", "שדה Date: תאריך מלא YYYY.MM.DD", "YMD", "2026.10.17 → 17/10/2026", "high", "מדבקות TJ0271520090G, TG070100B000G."),
+    rule("PULSE-WH1-DC-YYWW", "pulse", "PULSE", "Date Code / (9D)D/C: שנה + שבוע", "YYWW", "2642 → שבוע 42, 2026", "medium", "במדבקת המשלוח יש גם SHIP DATE (MM/DD/YYYY) - תאריך משלוח, לא ייצור. דוגמאות: 2642 (ship 10/27/2026), 2639 (ship 09/21/2026), (9D)D/C 2532, 2506."),
+    rule("HUBERSUHNER-WH1-PRODDATE-DMY", "hubersuhner", "HUBER+SUHNER", "שדה PROD DATE: יום.חודש.שנה (פורמט אירופי)", "DMY", "07.01.2025 → 07/01/2025", "high", "PROD DATE 07.01.2025, 30.06.2026, 29.01.2020. שים לב: יום לפני חודש."),
+    rule("GOODARK-WH1-DC-YYWW", "goodark", "GOOD-ARK", "DATE CODE / D/C: שנה + שבוע", "YYWW", "2519 → שבוע 19, 2025", "high", "אומת: DATE CODE 2519 עם LOT CODE 250509002 וחותמת QC 2025-05-09 (שבוע 19). גם 2128 עם LOT 20210716006 וחותמת 2021-07-16."),
+    rule("GOODARK-WH2-LOTCODE-YYMMDD", "goodark", "GOOD-ARK", "LOT CODE: YYMMDD + מספר רץ (3 ספרות)", "YYMMDD_NNN", "250509002 → 09/05/2025", "high", "אומת מול חותמת QC 2025-05-09."),
+    rule("GOODARK-WH3-LOTCODE-YYYYMMDD", "goodark", "GOOD-ARK", "LOT CODE ישן: YYYYMMDD + מספר רץ", "YYYYMMDD_SFX", "20210716006 → 16/07/2021", "high", "אומת מול חותמת QC 2021-07-16."),
+    rule("INSUNG-WH1-DATE-YMD", "insung", "INSUNG", "שדה Date: תאריך מלא YYYY.MM.DD", "YMD", "2026.10.16 → 16/10/2026", "high", "מדבקת IT-1102C-160."),
+    rule("INSUNG-WH2-LOTNO-YYYYWW", "insung", "INSUNG", "LotNo: שנה + שבוע + אות", "YYYYWW_X", "202642W → שבוע 42, 2026", "medium", "LotNo 202642W תואם ל-Date 2026.10.16 (שבוע 42)."),
+    rule("CHERNGWEEI-WH1-DATE-YMD", "cherngweei", "Cherng Weei", "שדה Date: תאריך מלא YYYY/MM/DD", "YMD", "2026/09/23 → 23/09/2026", "high", "Cherng Weei Technology Corp., CD-W254-04."),
+    rule("TMEC-WH1-DATE-YYYYMMDD", "tmec", "T-MEC (Taiwan Misaki)", "שדה DATE: YYYYMMDD", "YYYYMMDD", "20260824 → 24/08/2026", "high", "Taiwan Misaki Electronics, NTC304-DP1G-C160T."),
+    rule("FARATRONIC-WH1-DC-YYYYMMDD", "faratronic", "FARATRONIC", "Date Code: YYYYMMDD", "YYYYMMDD", "20260819 → 19/08/2026", "high", "Xiamen Faratronic, C3D3A805KB00C00."),
+    rule("KUNACON-WH1-LOTNO-YYYYMMDD", "kunacon", "KUNACON", "Lot No.: YYYYMMDD-מספר+MO (תאריך פתיחת פקודת הייצור)", "YYYYMMDD_SFX", "20260317-0067MO → 17/03/2026", "low", "הסיומת MO = Manufacturing Order: התאריך הוא פתיחת פקודת העבודה, לא סיום הייצור. תאריך הייצור הוא שדה Date שעל אותה מדבקה (KUNACON-WH2)."),
+    rule("KUNACON-WH2-DATE-YMD", "kunacon", "KUNACON", "שדה Date: YYYY-MM-DD (תאריך סיום הייצור)", "YMD", "2026-04-03 → 03/04/2026", "medium", "תאריך הייצור. ה-Lot No. שעל אותה מדבקה (20260317-0067MO) הוא תאריך פתיחת פקודת הייצור (MO) ולכן מוקדם יותר. לא אושר ישירות ע\"י הספק."),
+    rule("ANTENK-WH1-DC-YYMMDD", "antenk", "ANTENK", "DATE CODE: YYMMDD", "YYMMDD", "250906 → 06/09/2025", "medium", "Antenk Electronics, B-DS01-30G0BAA-C8."),
+    rule("GENESIS-WH1-DC-YYWW", "genesis", "GENESIS", "DC: שנה + שבוע", "YYWW", "2320 → שבוע 20, 2023", "medium", "Vendor: Genesis, 102-10016-01."),
+    rule("YOKETAN-WH1-DC-YYYYMMDD", "yoketan", "YOKETAN", "D/C: YYYYMMDD", "YYYYMMDD", "20260828 → 28/08/2026", "high", "שים לב: גם PO נראה כמו תאריך (20260622004) - הוא לא תאריך ייצור."),
+    rule("ALLBEST-WH1-DATE-YMD", "allbest", "ALL BEST", "שדה Date: YYYY/MM/DD", "YMD", "2026/10/12 → 12/10/2026", "high", "ALL BEST ELECTRONICS, R-SH-008020-6-H-04. חותמת QC בשנה טייוואנית 115.10.12 = 2026-10-12."),
+    // ספקים קיימים - צורות מדבקה שלא היו מכוסות
+    rule("CVILUX-WH1-DC-YYWW", "cvilux", "CVILUX", "D/C: שנה + שבוע (מדבקת קרטון חדשה)", "YYWW", "2542 → שבוע 42, 2025", "high", "אומת: D/C 2542 עם Date 2025/10/16 (שבוע 42); 2633 עם 2026/08/13; 2625 עם 2026/06/16."),
+    rule("CVILUX-WH2-DATE-YMD", "cvilux", "CVILUX", "שדה Date: YYYY/MM/DD (במדבקות ישנות - השדה היחיד)", "YMD", "2025/10/16 → 16/10/2025", "high", "Date תואם ל-D/C באותה מדבקה."),
+    rule("CVILUX-WH3-LOTNO-YYMM", "cvilux", "CVILUX", "LotNo: קוד מפעל (4 תווים, לא רק T51G) - YYMM + מספר פנימי", "CVILUX_LOT", "B51I-25090616 → 09/2025", "medium", "לפי CVILUX- DC.pdf (T51G-15040020 = 4/2015): אחרי קוד המפעל YY=שנה, MM=חודש, השאר מספר פנימי. הכלל CVILUX-R1 מכסה רק T51G; כאן כל קוד מפעל (B51I, B51G, D33V, T331...). ה-LotNo מוקדם בדרך כלל בחודש מה-Date/D/C שעל אותה מדבקה."),
+    rule("CONQUER-WH1-LOT-SERIES-YMM", "conquer", "CONQUER", "LOT: אותיות סדרה + ספרת שנה + חודש + מספר רץ (סדרות GTE, GFE ...)", "CONQUER_LOT", "GTE5120083 → 12/2025", "medium", "לפי CONQUER--D.C.pdf: 'This rule of Lot number will be applied to all Conquer products' (SET410027 = 10/2014). כאן לסדרות שאינן SET ועם מספר רץ של 3-4 ספרות. ספרת השנה = השנה האחרונה (לא עתידית) שמסתיימת בספרה. לא אומת מול מדבקה עם תאריך."),
+    rule("CONQUER-WH2-LOT-S-YYMMDD", "conquer", "CONQUER", "LOT (מחזיקי נתיך CQ): אות + 3 ספרות + YYMMDD", "CONQUER_S_YYMMDD", "S134260622 → 22/06/2026", "medium", "על אותה שקית נראה גם הברקוד הכללי של CONQUER (…*1000*S134260622*012*260622). לפי CONQUER---D.C.pdf השדה האחרון בברקוד הוא DATE CODE = 260622, כלומר 22/06/2026 - זהה ל-6 הספרות האחרונות של ה-LOT."),
+    rule("PANJIT-WH1-9D-YWWX", "panjit", "PANJIT", "(9D) Date Code: ספרת שנה + שבוע + ספרה (קו ייצור/יום)", "PANJIT_YWWX", "6407 → שבוע 40, 2026", "medium", "אומת מול חותמת QC על אותה מדבקה: (9D) 6407 עם PASS OCT 08 2026 (שבוע 40 של 2026). גליל DMMT3904W, מפיץ Rutronik, LOT 6O02A30T7. משמעות הספרה האחרונה (קו ייצור או יום בשבוע) לא אושרה ע\"י הספק. ייתכן שקיימות מדבקות PANJIT ישנות בפורמט YYWW - לא נבדק."),
+    rule("SEMTECH-WH1-RMK-NEAREST", "semtech", "SEMTECH", "RMK: ספרת שנה + חודש + יום - עשור = האחרון שאינו עתידי", "SEMTECH_RMK", "RMK 60603 → 03/06/2026", "medium", "אותו מבנה כמו SEMTECH-R1 (מסמכי SEMTECH: RMK 51216 = 2015, RMK 30531 = 2023). R1 קובע תמיד 2010-2019; כלל זה בוחר את השנה האחרונה שמסתיימת בספרה - מתאים למלאי עדכני."),
+    rule("BELLWETHER-WH1-NEAREST", "bellwether", "BELLWETHER", "Date Code: ספרת שנה + אות חודש + קוד יום - עשור = האחרון שאינו עתידי", "BELLWETHER_NEAR", "6HHJ1 → 17/08/2026", "medium", "אותה טבלה כמו BELLWETHER-R1A/R1B ('Year Code: last number of the year'). כלל זה בוחר את השנה האחרונה שמסתיימת בספרה. במדבקות 'Refer to Barcode' קוד התאריך נמצא בשדה האחרון של ה-QR (61202-0128|000222|W08|00480|9022201|9BN01)."),
+    rule("JL-WH1-DATE-YMD", "jl", "JL World", "שדה Date: YYYY-MM-DD", "YMD", "2026-09-04 → 04/09/2026", "high", "JL WORLD CORP. LIMITED, SBR1632 / HSP2040G-8."),
+    rule("SUMIDA-WH1-DC-YYYYMMDD", "sumida", "Sumida", "Date Code: YYYYMMDD (מדבקת גליל)", "YYYYMMDD", "20260716 → 16/07/2026", "high", "אומת: 1.Batch M60716848T וחותמת PASS 2026-07-18."),
+    rule("3L-WH1-DC-EMBEDDED-YYMMDD", "3l", "3L", "DATE CODE: סדרה - YYMMDD + מספר - MMDD", "L3_DC", "NN510-260910007-0921 → 10/09/2026", "medium", "דוגמאות: NN510-260910007-0921, FF510-260911005-1014, CC315-26092400101-0926, N510-220115028-0324."),
+    rule("BIWIN-WH1-DC-YYWW", "biwin", "BIWIN", "DATE CODE: שנה + שבוע", "YYWW", "2627 → שבוע 27, 2026", "medium", "BIWIN Technologies, R9316R3S-R."),
+    rule("DAILYWELL-WH1-DC-WWYY", "dailywell", "DAILYWELL", "D/C: שבוע + שנה (סדר הפוך)", "WWYY", "2521 → שבוע 25, 2021", "medium", "על המדבקה מודפס '(D/16.M/06.Y/2021)' ליד D/C 2521 - כלומר 25=שבוע, 21=שנה.")
+  ];
+})();
 
 const ALL_RULES = []
         .concat(typeof RULES_SAMSUNG !== 'undefined' ? RULES_SAMSUNG : [])
@@ -6589,7 +6780,8 @@ const ALL_RULES = []
         .concat(typeof RULES_OMRON !== 'undefined' ? RULES_OMRON : [])
         .concat(typeof RULES_MIDTAIL_A !== 'undefined' ? RULES_MIDTAIL_A : [])
         .concat(typeof RULES_MIDTAIL_B !== 'undefined' ? RULES_MIDTAIL_B : [])
-        .concat(typeof RULES_LONGTAIL !== 'undefined' ? RULES_LONGTAIL : []);
+        .concat(typeof RULES_LONGTAIL !== 'undefined' ? RULES_LONGTAIL : [])
+        .concat(typeof WH26 !== 'undefined' ? WH26 : []);
 
     /* ==========================================================================
        מנוע ההתאמה הגנרי
