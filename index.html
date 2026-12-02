@@ -1325,8 +1325,8 @@ const RULES_SAMSUNG = [
         const idx = yearChar.charCodeAt(0) - 65; // A=0 .. Z=25
         const cyc1 = 1990 + idx;   // first documented lap: A=1990 ... Z=2015
         const cyc2 = 2026 + idx;   // second lap after digit decade: A=2026 ...
-        const now = new Date().getFullYear();
-        year = Math.abs(cyc1 - now) <= Math.abs(cyc2 - now) ? cyc1 : cyc2;
+        const now = ((typeof DECODER_NOW !== 'undefined' && DECODER_NOW) ? new Date(DECODER_NOW) : new Date()).getFullYear();
+        year = cyc2 <= now ? cyc2 : cyc1;   // never a future year
       }
       const monthMap = { A: 1, B: 2, C: 3, D: 4, E: 5, F: 6, G: 7, H: 8, I: 9, J: 10, K: 11, L: 12 };
       const month = monthMap[m[4]];
@@ -1400,14 +1400,14 @@ const RULES_SAMSUNG = [
     match: function (code) {
       if (!code) return false;
       const c = String(code).trim().toUpperCase();
-      return /^[A-Z]{2}[WXYZABCDEFGHIJ][A-L][1-9A-V][A-Z0-9]{0,6}(\/\d{1,6})?$/.test(c);
+      return /^[A-Z]{2}[WXYZABCDEFGHIJKLM][A-L][1-9A-V][A-Z0-9]{0,6}(\/\d{1,6})?$/.test(c);
     },
     decode: function (code) {
       if (!code) return null;
       const c = String(code).trim().toUpperCase();
-      const m = /^([A-Z]{2})([WXYZABCDEFGHIJ])([A-L])([1-9A-V])/.exec(c);
+      const m = /^([A-Z]{2})([WXYZABCDEFGHIJKLM])([A-L])([1-9A-V])/.exec(c);
       if (!m) return null;
-      const yearMap = { W: 2010, X: 2011, Y: 2012, Z: 2013, A: 2014, B: 2015, C: 2016, D: 2017, E: 2018, F: 2019, G: 2020, H: 2021, I: 2022, J: 2023 };
+      const yearMap = { W: 2010, X: 2011, Y: 2012, Z: 2013, A: 2014, B: 2015, C: 2016, D: 2017, E: 2018, F: 2019, G: 2020, H: 2021, I: 2022, J: 2023, K: 2024, L: 2025, M: 2026 };
       const year = yearMap[m[2]];
       const monthMap = { A: 1, B: 2, C: 3, D: 4, E: 5, F: 6, G: 7, H: 8, I: 9, J: 10, K: 11, L: 12 };
       const month = monthMap[m[3]];
@@ -2077,13 +2077,13 @@ const RULES_PANASONIC = [
         precision: "day",
         confidence: "medium",
         sources: ["Zetes DB: PANASONIC-AQY221 IL226PQ=2022 wk26, PANASONIC-AQY28 IL532AQ=2025 wk32, PANASONIC-KAGN IL50825TH=2025-08, KAGQ 1L50127TH=2025-01, KAGQ2 IL30619H=2023-06, KAPA IL40729D=2024-07, KAR 1L41109M=2024-11"],
-        notes: "IL (OCR: 1L) + אחד מהפורמטים של פנסוניק: שנה+שבוע+QC אותיות (226PQ) או שנה+חודש+יום+סיומת (50825TH). 5 ספרות בלי אותיות (21105) - שנה+חודש+יום כברירת מחדל.",
+        notes: "IL (OCR: 1L) + אחד מהפורמטים של פנסוניק: שנה+שבוע+QC אותיות (226PQ) או שנה+חודש+יום+סיומת (50825TH). 5 ספרות בלי אותיות (21105) - שנה+שבוע+QC מספרי, כמו בתבנית Zetes של KTX2 (2022 שבוע 11).",
         match: function (code) {
             return /^[I1]L\d{3}[A-Za-z0-9]{0,5}$/i.test(String(code).replace(/\s+/g, ''));
         },
         decode: function (code) {
             const s = String(code).replace(/\s+/g, '').replace(/^[I1]L/i, '');
-            let m = s.match(/^(\d)(\d{2})([A-Za-z]{1,3})$/);
+            let m = s.match(/^(\d)(\d{2})([A-Za-z]{1,3}|\d{2})$/);
             if (m) {
                 const week = parseInt(m[2], 10);
                 if (week < 1 || week > 53) return null;
@@ -3741,7 +3741,7 @@ const RULES_MIDTAIL_A = [
         const month = monthMap[m[2].toUpperCase()];
         const day = parseInt(m[3], 10);
         if (!month || day < 1 || day > 31) return null;
-        return { year: year, month: month, day: day };
+        return { year: ruleYearFromDigit(year - 2010, month), month: month, day: day };
     },
     pattern: "BYMDDSSFC",
     example: "B540827FZ → 08/04/2015",
@@ -3868,7 +3868,7 @@ const RULES_MIDTAIL_A = [
         const year = 2010 + parseInt(m[1], 10);
         const month = parseInt(m[2], 10);
         if (month < 1 || month > 12) return null;
-        return { year: year, month: month };
+        return { year: ruleYearFromDigit(year - 2010, month), month: month };
     },
     pattern: "SETYMMnnn",
     example: "SET410027 → 10/2014",
@@ -4470,7 +4470,7 @@ const RULES_MIDTAIL_A = [
         const year = 2010 + parseInt(m[1], 10);
         const week = parseInt(m[2], 10);
         if (week < 1 || week > 53) return null;
-        return { year: year, week: week };
+        return { year: ruleYearFromDigit(year - 2010, 0, week), week: week };
     },
     pattern: "YWWcc",
     example: "832C2 → שבוע 32, 2018",
@@ -4813,7 +4813,7 @@ const RULES_MIDTAIL_B = [
       const month = monthMap[m[2].toUpperCase()];
       const day = parseInt(m[3], 10);
       if (!month || day < 1 || day > 31) return null;
-      return { year: 2010 + yearDigit, month: month, day: day };
+      return { year: ruleYearFromDigit(yearDigit, month), month: month, day: day };
     },
     pattern: "FFYMDDLLL",
     example: "AM411752B → 17/01/2014",
@@ -4851,7 +4851,7 @@ const RULES_MIDTAIL_B = [
       const month = parseInt(m[2], 10);
       const day = parseInt(m[3], 10);
       if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-      return { year: year, month: month, day: day };
+      return { year: ruleYearFromDigit(year - 2010, month), month: month, day: day };
     },
     pattern: "RMK YMMDD",
     example: "RMK 81130 → 30/11/2018",
@@ -5608,7 +5608,7 @@ const RULES_LONGTAIL = [
     sources: ["CAPAX- D.C.docx"],
     notes: "סתירה במקור: כותרת המסמך קוראת את הקוד כ-YY+WW (24=שנה2024,04=שבוע), בעוד גוף המייל מסביר את אותו/קוד סמוך כ-YY+MM+DD (ראו CAPAX-R1B). לא נפתר - נדרשת בדיקה אנושית של קובץ ה-doc המקורי.",
     match: function (code) {
-      return /^\d{4}/.test(code);
+      return /^\d{7}/.test(code);
     },
     decode: function (code) {
       const m = code.match(/^(\d{2})(\d{2})/);
@@ -5632,7 +5632,7 @@ const RULES_LONGTAIL = [
     sources: ["CAPAX- D.C.docx"],
     notes: "סתירה במקור: גוף המייל מסביר '2404425-0: Year 2024, 0329: Mar-29' (24=שנה,03=חודש,29=יום), בעוד כותרת אותו מסמך קוראת קוד סמוך כ-YY+WW (ראו CAPAX-R1A). לא נפתר - נדרשת בדיקה אנושית.",
     match: function (code) {
-      return /^\d{6}/.test(code);
+      return /^\d{6}(?!\d)/.test(code);
     },
     decode: function (code) {
       const m = code.match(/^(\d{2})(\d{2})(\d{2})/);
@@ -5712,7 +5712,7 @@ const RULES_LONGTAIL = [
       const month = parseInt(digits.charAt(1), 10);
       const day = parseInt(digits.substring(2, 4), 10);
       if (!month || month < 1 || month > 12 || day < 1 || day > 31) return null;
-      return { year: year, month: month, day: day };
+      return { year: ruleYearFromDigit(year - 2010, month), month: month, day: day };
     }
   },
 
@@ -6065,7 +6065,7 @@ const RULES_LONGTAIL = [
       const year = 2010 + parseInt(code.charAt(0), 10);
       const week = parseInt(code.substring(1, 3), 10);
       if (week < 1 || week > 53) return null;
-      return { year: year, week: week };
+      return { year: ruleYearFromDigit(year - 2010, 0, week), week: week };
     }
   },
 
