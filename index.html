@@ -1571,6 +1571,21 @@ function panasonicR8DayFromChar(dayChar, highMap) {
     return Object.prototype.hasOwnProperty.call(highMap, u) ? highMap[u] : null;
 }
 
+// Single year digit -> the most recent year ending in that digit that is not in the future.
+// The supplier documents (PANASONIC, OMRON) say the year digit repeats every 10 years and the decade comes
+// from context - for warehouse stock that is the latest past decade (2026: 7 -> 2017, 5 -> 2025, 6 -> 2026).
+// DECODER_NOW (optional global, any Date-parsable value) fixes "now" for tests against dated documents.
+function ruleYearFromDigit(digit, month, week) {
+    const now = (typeof DECODER_NOW !== 'undefined' && DECODER_NOW) ? new Date(DECODER_NOW) : new Date();
+    const cy = now.getFullYear();
+    let y = cy - ((((cy - digit) % 10) + 10) % 10);
+    if (y === cy) {
+        const m = month || (week ? Math.min(12, Math.ceil(week / 4.35)) : 0);
+        if (m && m > now.getMonth() + 1) y -= 10;
+    }
+    return y;
+}
+
 const RULES_PANASONIC = [
     {
         id: "PANASONIC-R1-CONNECTOR3N-YMD",
@@ -1588,7 +1603,7 @@ const RULES_PANASONIC = [
         match: function (code) {
             try {
                 const s = String(code).replace(/^\(3N\)\s*/i, '').replace(/\s+/g, '');
-                return /^\d{5}[A-Za-z0-9]+$/.test(s);
+                return /^\d{5}[A-Za-z][A-Za-z0-9]{3,}$/.test(s); // serial = letter + 4 (B6864, A3331, B1007); 5 digits + 0-1 letter is R3
             } catch (e) {
                 return false;
             }
@@ -1596,13 +1611,13 @@ const RULES_PANASONIC = [
         decode: function (code) {
             try {
                 const s = String(code).replace(/^\(3N\)\s*/i, '').replace(/\s+/g, '');
-                const m = s.match(/^(\d)(\d)(\d)(\d{2})([A-Za-z0-9]+)$/);
+                const m = s.match(/^(\d)(\d)(\d)(\d{2})([A-Za-z][A-Za-z0-9]{3,})$/);
                 if (!m) return null;
                 const yearDigit = parseInt(m[2], 10);
                 const month = parseInt(m[3], 10);
                 const day = parseInt(m[4], 10);
                 if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-                return { year: 2010 + yearDigit, month: month, day: day };
+                return { year: ruleYearFromDigit(yearDigit, month), month: month, day: day };
             } catch (e) {
                 return null;
             }
@@ -1626,7 +1641,7 @@ const RULES_PANASONIC = [
         match: function (code) {
             try {
                 const s = String(code).replace(/^\(3N\)\s*/i, '').replace(/\s+/g, '');
-                return /^\d{3}[A-Za-z0-9]{4,}$/.test(s);
+                return /^\d{3}[A-Za-z][A-Za-z0-9]{3,}$/.test(s);
             } catch (e) {
                 return false;
             }
@@ -1634,12 +1649,12 @@ const RULES_PANASONIC = [
         decode: function (code) {
             try {
                 const s = String(code).replace(/^\(3N\)\s*/i, '').replace(/\s+/g, '');
-                const m = s.match(/^(\d)(\d{2})([A-Za-z0-9]{4,})$/);
+                const m = s.match(/^(\d)(\d{2})([A-Za-z][A-Za-z0-9]{3,})$/);
                 if (!m) return null;
                 const yearDigit = parseInt(m[1], 10);
                 const week = parseInt(m[2], 10);
                 if (week < 1 || week > 53) return null;
-                return { year: 2020 + yearDigit, week: week };
+                return { year: ruleYearFromDigit(yearDigit, 0, week), week: week };
             } catch (e) {
                 return null;
             }
@@ -1679,7 +1694,7 @@ const RULES_PANASONIC = [
                 const month = parseInt(m[2], 10);
                 const day = parseInt(m[3], 10);
                 if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-                return { year: 2010 + yearDigit, month: month, day: day };
+                return { year: ruleYearFromDigit(yearDigit, month), month: month, day: day };
             } catch (e) {
                 return null;
             }
@@ -1708,7 +1723,7 @@ const RULES_PANASONIC = [
         notes: "פורמט [Year1][Week2][QCcode0-2]. דוגמת ה-fields הרשמית (533Q, ספרה 5 -> 2015) משתמשת בהיסט +2010, וזהו ההיסט המיושם כאן. חשוב: שאר הדוגמאות המוזכרות בטקסט המקורי (00109H=2020, 00901H=2020, 029bQ=2020, 339bQ=2023, 50205=2025) מרמזות על היסט +2020 עבור אותן ספרות - כלומר ספרת השנה הבודדת חוזרת על עצמה כל 10 שנים והעשור בפועל תלוי בהקשר המסמך (תאריך המכתב/הצילום), לא ניתן לגזור אותו מהקוד לבדו. יש להתייחס לתוצאת ה-year כברירת מחדל היסטורית התואמת את הדוגמה שאומתה, ולא כוודאות מוחלטת עבור קודים אחרים.",
         match: function (code) {
             try {
-                return /^\d{3}[A-Za-z0-9]{0,2}$/.test(String(code));
+                return /^\d{3}[A-Za-z]{0,2}$/.test(String(code));
             } catch (e) {
                 return false;
             }
@@ -1716,12 +1731,12 @@ const RULES_PANASONIC = [
         decode: function (code) {
             try {
                 const s = String(code);
-                const m = s.match(/^(\d)(\d{2})([A-Za-z0-9]{0,2})$/);
+                const m = s.match(/^(\d)(\d{2})([A-Za-z]{0,2})$/);
                 if (!m) return null;
                 const yearDigit = parseInt(m[1], 10);
                 const week = parseInt(m[2], 10);
                 if (week < 1 || week > 53) return null;
-                return { year: 2010 + yearDigit, week: week };
+                return { year: ruleYearFromDigit(yearDigit, 0, week), week: week };
             } catch (e) {
                 return null;
             }
@@ -1729,6 +1744,33 @@ const RULES_PANASONIC = [
         pattern: "[Year1][Week2][QCcode0-2]",
         charTemplate: "YWW.",
         example: "533Q → שבוע 33, 2015"
+    },
+    {
+        id: "PANASONIC-R4B-RELAY-WEEK-NUMERICQC",
+        supplier: "panasonic",
+        supplierLabel: "PANASONIC",
+        family: "ממסרים (Relays) - סדרות AQY / AGQ - \"WEEK\" - שנה+שבוע+קוד QC מספרי (50205, 00109H, 00901H)",
+        precision: "week",
+        confidence: "low",
+        sources: [
+            "PANASONIC -50205--D.doc",
+            "PANASONIC-- 80622H -D.C.doc",
+            "PANASONIC-- 009016 -WEEK-D.doc"
+        ],
+        notes: "פורמט [Year1][Week2][QC2][Letter0-1]: 50205 = 2025 שבוע 02, 00109H = 2020 שבוע 01, 00901H = 2020 שבוע 09. אותה צורה בדיוק כמו R3 (שנה+חודש+יום: 80203H, 70706) - בלי הקשר אי אפשר להבדיל, ולכן ביטחון נמוך: R3 מנצח כברירת מחדל, וכלל זה עולה רק כשהמק\"ט הוא ממסר AQY/AGQ (התאמת משפחה).",
+        match: function (code) {
+            return /^\d{5}[A-Za-z]?$/.test(String(code));
+        },
+        decode: function (code) {
+            const m = String(code).match(/^(\d)(\d{2})(\d{2})([A-Za-z]?)$/);
+            if (!m) return null;
+            const week = parseInt(m[2], 10);
+            if (week < 1 || week > 53) return null;
+            return { year: ruleYearFromDigit(parseInt(m[1], 10), 0, week), week: week };
+        },
+        pattern: "[Year1][Week2][QC2]",
+        charTemplate: "YWW..",
+        example: "50205 → שבוע 2, 2025"
     },
     {
         id: "PANASONIC-R5-LOTNO-WEEKLETTER",
@@ -1772,7 +1814,7 @@ const RULES_PANASONIC = [
                     return null;
                 }
                 if (week < 1 || week > 52) return null;
-                return { year: 2020 + yearDigit, week: week };
+                return { year: ruleYearFromDigit(yearDigit, 0, week), week: week };
             } catch (e) {
                 return null;
             }
@@ -1809,14 +1851,14 @@ const RULES_PANASONIC = [
                 const weekInMonth = parseInt(s.charAt(2), 10);
                 if (month < 1 || month > 12) return null;
                 if (weekInMonth < 1 || weekInMonth > 5) return null;
-                return { year: 2020 + yearDigit, month: month };
+                return { year: ruleYearFromDigit(yearDigit, month), month: month };
             } catch (e) {
                 return null;
             }
         },
         pattern: "[Year1][Month1][WeekInMonth1][Day1]",
         charTemplate: "YMW.",
-        example: "4341 → 03/2024"
+        example: "4341 → 03/2024 (7813 → 08/2017)"
     },
     {
         id: "PANASONIC-R7-YEARMONTH-SERIAL",
@@ -1844,7 +1886,7 @@ const RULES_PANASONIC = [
                 const yearDigit = parseInt(m[1], 10);
                 const month = parseInt(m[2], 10);
                 if (month < 1 || month > 12) return null;
-                return { year: 2020 + yearDigit, month: month };
+                return { year: ruleYearFromDigit(yearDigit, month), month: month };
             } catch (e) {
                 return null;
             }
@@ -1895,7 +1937,7 @@ const RULES_PANASONIC = [
                 if (!p) return null;
                 const day = panasonicR8DayFromChar(p.dayChar, { U: 27, V: 28, W: 29, X: 30, Y: 31 });
                 if (day === null) return null;
-                return { year: 2020 + p.yearDigit, month: p.month, day: day };
+                return { year: ruleYearFromDigit(p.yearDigit, p.month), month: p.month, day: day };
             } catch (e) {
                 return null;
             }
@@ -1924,7 +1966,7 @@ const RULES_PANASONIC = [
                 if (!p) return null;
                 const day = panasonicR8DayFromChar(p.dayChar, { X: 31 });
                 if (day === null) return null;
-                return { year: 2020 + p.yearDigit, month: p.month, day: day };
+                return { year: ruleYearFromDigit(p.yearDigit, p.month), month: p.month, day: day };
             } catch (e) {
                 return null;
             }
@@ -1951,7 +1993,7 @@ const RULES_PANASONIC = [
                 if (!p) return null;
                 const day = panasonicR8DayFromChar(p.dayChar, { V: 31 });
                 if (day === null) return null;
-                return { year: 2020 + p.yearDigit, month: p.month, day: day };
+                return { year: ruleYearFromDigit(p.yearDigit, p.month), month: p.month, day: day };
             } catch (e) {
                 return null;
             }
@@ -1993,7 +2035,7 @@ const RULES_PANASONIC = [
                 const month = parseInt(m[3], 10);
                 const day = parseInt(m[4], 10);
                 if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-                return { year: 2000 + yearDigit, month: month, day: day };
+                return { year: ruleYearFromDigit(yearDigit, month), month: month, day: day };
             } catch (e) {
                 return null;
             }
@@ -2001,6 +2043,31 @@ const RULES_PANASONIC = [
         pattern: "[Site1][Year1][Month1][Day2][Serial]",
         charTemplate: ".YMDD.......",
         example: "R5727BUES10C → 27/07/2005"
+    },
+    {
+        id: "PANASONIC-R10-YEAR-MONTH-FACTORY",
+        supplier: "panasonic",
+        supplierLabel: "PANASONIC",
+        family: "קוד קצר שנה+חודש+קוד מפעל (97C)",
+        precision: "month",
+        confidence: "medium",
+        sources: [
+            "PANASONIC ---97C--D.doc",
+            "PANASONIC ---97C--D.pdf"
+        ],
+        notes: "97C = יולי 2019: 9 = שנה, 7 = חודש (1-9), C = קוד מפעל פנימי. שונה מ-R5 (שם התו השני הוא אות-שבוע: 9MQ).",
+        match: function (code) {
+            return /^\d[1-9][A-Za-z]$/.test(String(code));
+        },
+        decode: function (code) {
+            const m = String(code).match(/^(\d)([1-9])[A-Za-z]$/);
+            if (!m) return null;
+            const month = parseInt(m[2], 10);
+            return { year: ruleYearFromDigit(parseInt(m[1], 10), month), month: month };
+        },
+        pattern: "[Year1][Month1][Factory1]",
+        charTemplate: "YM.",
+        example: "97C → 07/2019"
     }
 ];
 
@@ -2842,11 +2909,11 @@ const RULES_OMRON = [
     notes: "אין עוגן-עשור מפורש במקור עבור ספרת השנה הבודדת (חוזרת כל 10 שנים) - הונח עשור נוכחי (2020) כברירת מחדל. אורך סיומת מפעל/קו (0-4 תווים אלפאנומריים) משתנה בין מסמכים; לא קיימת טבלת פענוח קבועה לסיומת ולכן היא לא מפוענחת (רק מאומתת כתווים חוקיים).",
     match: function(code) {
       if (typeof code !== "string") return false;
-      return /^\d{2}[1-9XYZxyz]\d[A-Za-z0-9]{0,4}$/.test(code) && code.length >= 4 && code.length <= 10;
+      return /^\d{2}[1-9XYZxyz]\d(?:[A-Za-z][A-Za-z0-9]{0,4})?$/.test(code) && code.length >= 4 && code.length <= 10;
     },
     decode: function(code) {
       if (typeof code !== "string") return null;
-      const m = /^(\d{2})([1-9XYZxyz])(\d)([A-Za-z0-9]{0,4})$/.exec(code);
+      const m = /^(\d{2})([1-9XYZxyz])(\d)((?:[A-Za-z][A-Za-z0-9]{0,4})?)$/.exec(code);
       if (!m) return null;
       const day = parseInt(m[1], 10);
       if (day < 1 || day > 31) return null;
@@ -2854,7 +2921,7 @@ const RULES_OMRON = [
       const month = monthMap[m[2].toUpperCase()];
       const yearDigit = parseInt(m[3], 10);
       if (!month || isNaN(yearDigit)) return null;
-      return { year: 2020 + yearDigit, month: month, day: day };
+      return { year: ruleYearFromDigit(yearDigit, month), month: month, day: day };
     },
     pattern: "DDMYFF",
     charTemplate: "DDMY..",
@@ -2881,7 +2948,7 @@ const RULES_OMRON = [
     ],
     notes: "אין עוגן-עשור מפורש עבור ספרת השנה - הונח עשור נוכחי (2020) כברירת מחדל. תו סופי (מכתב סידורי) קיים לעיתים ואינו מפוענח (אין טבלה).",
     match: function(code) {
-      if (typeof code !== "string" || code.length < 3) return false;
+      if (typeof code !== "string" || !/^[0-9A-Za-z][0-9A-Za-z]\d[A-Za-z]?$/.test(code)) return false; // DMY + optional letter (W52, 7Z7A, K57A, A10U)
       const dayChar = code.charAt(0).toUpperCase();
       const monthChar = code.charAt(1).toUpperCase();
       const yearChar = code.charAt(2);
@@ -2900,7 +2967,7 @@ const RULES_OMRON = [
       const month = monthMap[code.charAt(1).toUpperCase()];
       const yearDigit = parseInt(code.charAt(2), 10);
       if (!day || !month || isNaN(yearDigit)) return null;
-      return { year: 2020 + yearDigit, month: month, day: day };
+      return { year: ruleYearFromDigit(yearDigit, month), month: month, day: day };
     },
     pattern: "DMYs",
     charTemplate: "DMY",
@@ -2934,7 +3001,7 @@ const RULES_OMRON = [
       const month = monthMap[code.charAt(0).toUpperCase()];
       const yearDigit = parseInt(code.charAt(1), 10);
       if (!month || isNaN(yearDigit)) return null;
-      return { year: 2020 + yearDigit, month: month };
+      return { year: ruleYearFromDigit(yearDigit, month), month: month };
     },
     pattern: "MY",
     charTemplate: "MY",
@@ -2962,7 +3029,7 @@ const RULES_OMRON = [
       const yearDigit = parseInt(code.charAt(0), 10);
       const week = parseInt(code.substring(1, 3), 10);
       if (isNaN(yearDigit) || isNaN(week) || week < 1 || week > 53) return null;
-      return { year: 2020 + yearDigit, week: week };
+      return { year: ruleYearFromDigit(yearDigit, 0, week), week: week };
     },
     pattern: "YWW",
     charTemplate: "YWW",
@@ -2993,7 +3060,7 @@ const RULES_OMRON = [
       const month = monthMap[code.charAt(2).toUpperCase()];
       const yearDigit = parseInt(code.charAt(3), 10);
       if (!month || isNaN(yearDigit)) return null;
-      return { year: 2020 + yearDigit, month: month, day: day };
+      return { year: ruleYearFromDigit(yearDigit, month), month: month, day: day };
     },
     pattern: "DDMY",
     charTemplate: "DDMY",
@@ -3058,7 +3125,7 @@ const RULES_OMRON = [
       const day = parseInt(m[3], 10);
       if (month < 1 || month > 9) return null;
       if (day < 1 || day > 31) return null;
-      return { year: 2010 + yearDigit, month: month, day: day };
+      return { year: ruleYearFromDigit(yearDigit, month), month: month, day: day };
     },
     pattern: "EYMDDGssss",
     charTemplate: ".YMDD.......",
@@ -3078,7 +3145,7 @@ const RULES_OMRON = [
     sources: ["OMRON-DATE CODE SYSTEMS.pdf", "OMRON -- DATE-CODING.pdf", "OMRON -DATE-CODING.pdf"],
     notes: "תו היום רגיש-רישיות (case-sensitive): 'z' קטנה=31 בטבלת היום, בעוד 'Z' גדולה בתו החודש=דצמבר - חובה לשמר את ההבדל בדיוק כפי שבמקור. עוגן-עשור (2010+ספרה) מאושר במפורש על ידי הדוגמה במקור ('8'=2018). חשוב: המשפחה עצמה מתועדת כ'ייצור החל מ-2017 ואילך' - כלומר ספרות 7,8,9 (2017-2019) מאושרות ישירות ומשמעותיות, אך ספרות 0-6 דו-משמעיות מובנה (עלולות להיות גם 2010-2016 וגם 2020-2026, כיוון שהמשפחה ממשיכה מעבר לגבול העשור) - נוסחת ה-2010+ספרה הפשוטה אינה פותרת דו-משמעיות זו לספרות 0-6, נדרש שיקול דעת הקשרי.",
     match: function(code) {
-      if (typeof code !== "string" || code.length < 3) return false;
+      if (typeof code !== "string" || !(/^[0-9A-Za-z]{3}[0-9A-Za-z]\(?[0-9A-Za-z]\)?$/.test(code) || /^[A-Za-z][1-9XYZxyz]\d[0-9A-Za-z]$/.test(code))) return false; // N581(1), or N581 when OCR drops "(1)" (letter day only)
       const dayChar = code.charAt(0);
       const monthChar = code.charAt(1).toUpperCase();
       const yearChar = code.charAt(2);
@@ -3097,7 +3164,7 @@ const RULES_OMRON = [
       const month = monthMap[code.charAt(1).toUpperCase()];
       const yearDigit = parseInt(code.charAt(2), 10);
       if (!day || !month || isNaN(yearDigit)) return null;
-      return { year: 2010 + yearDigit, month: month, day: day };
+      return { year: ruleYearFromDigit(yearDigit, month), month: month, day: day };
     },
     pattern: "DMYCS",
     charTemplate: "DMY....",
@@ -3130,7 +3197,7 @@ const RULES_OMRON = [
       const month = monthMap[m[2].toUpperCase()];
       const day = parseInt(m[3], 10);
       if (!month || isNaN(yearDigit) || day < 1 || day > 31) return null;
-      return { year: 2020 + yearDigit, month: month, day: day };
+      return { year: ruleYearFromDigit(yearDigit, month), month: month, day: day };
     },
     pattern: "FYMDDGsssss",
     charTemplate: ".YMDD.......",
@@ -3158,7 +3225,7 @@ const RULES_OMRON = [
       const yearDigit = parseInt(code.charAt(0), 10);
       const week = parseInt(code.substring(1, 3), 10);
       if (isNaN(yearDigit) || isNaN(week) || week < 1 || week > 53) return null;
-      return { year: 2020 + yearDigit, week: week };
+      return { year: ruleYearFromDigit(yearDigit, 0, week), week: week };
     },
     pattern: "YWWS",
     charTemplate: "YWW.",
@@ -3190,7 +3257,7 @@ const RULES_OMRON = [
       const yearDigit = yearLetterMap[m[1].toUpperCase()];
       const month = monthMap[m[2].toUpperCase()];
       if (yearDigit === undefined || !month) return null;
-      return { year: 2020 + yearDigit, month: month };
+      return { year: ruleYearFromDigit(yearDigit, month), month: month };
     },
     pattern: "(PP02)YMxx",
     charTemplate: "YM..",
@@ -3211,7 +3278,7 @@ const RULES_OMRON = [
     notes: "זהה במבנה לכלל הכללי OMRON-R1, מתועד בנפרד עבור חיישני זרימה MEMS במצגת FY18. אין עוגן-עשור מפורש - הונח עשור נוכחי (2020) כברירת מחדל.",
     match: function(code) {
       if (typeof code !== "string") return false;
-      return /^\d{2}[1-9XYZxyz]\d[A-Za-z0-9]{0,2}$/.test(code) && code.length >= 4 && code.length <= 6;
+      return /^\d{2}[1-9XYZxyz]\d(?:[A-Za-z][A-Za-z0-9]?)?$/.test(code) && code.length >= 4 && code.length <= 6;
     },
     decode: function(code) {
       if (typeof code !== "string") return null;
@@ -3223,7 +3290,7 @@ const RULES_OMRON = [
       const month = monthMap[m[2].toUpperCase()];
       const yearDigit = parseInt(m[3], 10);
       if (!month || isNaN(yearDigit)) return null;
-      return { year: 2020 + yearDigit, month: month, day: day };
+      return { year: ruleYearFromDigit(yearDigit, month), month: month, day: day };
     },
     pattern: "DDMYFF",
     charTemplate: "DDMY..",
@@ -3256,7 +3323,7 @@ const RULES_OMRON = [
       const month = monthMap[m[2].toUpperCase()];
       const yearDigit = parseInt(m[3], 10);
       if (!month || isNaN(yearDigit)) return null;
-      return { year: 2020 + yearDigit, month: month, day: day };
+      return { year: ruleYearFromDigit(yearDigit, month), month: month, day: day };
     },
     pattern: "DDMYF",
     charTemplate: "DDMY.",
@@ -3289,7 +3356,7 @@ const RULES_OMRON = [
       const month = monthMap[m[2].toUpperCase()];
       const yearDigit = parseInt(m[3], 10);
       if (!month || isNaN(yearDigit)) return null;
-      return { year: 2020 + yearDigit, month: month, day: day };
+      return { year: ruleYearFromDigit(yearDigit, month), month: month, day: day };
     },
     pattern: "DDMYFFF",
     charTemplate: "DDMY...",
@@ -3351,7 +3418,7 @@ const RULES_OMRON = [
       const month = monthMap[code.charAt(2).toUpperCase()];
       const yearDigit = parseInt(code.charAt(3), 10);
       if (!month || isNaN(yearDigit)) return null;
-      return { year: 2020 + yearDigit, month: month, day: day };
+      return { year: ruleYearFromDigit(yearDigit, month), month: month, day: day };
     },
     pattern: "DDMY",
     charTemplate: "DDMY",
@@ -3382,7 +3449,7 @@ const RULES_OMRON = [
       const month = monthMap[code.charAt(2).toUpperCase()];
       const yearTableMap = {"6":2016,"7":2017,"8":2018,"9":2019,"0":2020,"1":2021,"2":2022,"3":2023,"4":2024,"5":2025};
       const yearDigit = code.charAt(3);
-      const year = yearTableMap[yearDigit];
+      const year = yearTableMap[yearDigit] !== undefined ? ruleYearFromDigit(parseInt(yearDigit, 10), month) : undefined;
       if (!month || !year) return null;
       return { year: year, month: month, day: day };
     },
@@ -3418,7 +3485,7 @@ const RULES_OMRON = [
       const yearDigit = parseInt(m[2], 10);
       if (!month || isNaN(yearDigit)) return null;
       // deliberately no `day` - the leading 2 digits are documented as a non-date "internal number" here
-      return { year: 2010 + yearDigit, month: month };
+      return { year: ruleYearFromDigit(yearDigit, month), month: month };
     },
     pattern: "NNMY",
     charTemplate: "..MY",
