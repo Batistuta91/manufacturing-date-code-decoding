@@ -1177,7 +1177,7 @@ const RULES_SAMSUNG = [
     match: function (code) {
       if (!code) return false;
       const c = String(code).trim().toUpperCase();
-      return /^[A-Z][A-Z][1-9A-C][1-9A-V][A-Z0-9]{0,6}(\/\d{1,6})?$/.test(c);
+      return /^[A-Z][A-Z][1-9A-C][1-9A-V][A-Z0-9]{0,6}(\/[A-Z0-9]{1,8})?$/.test(c);
     },
     decode: function (code) {
       if (!code) return null;
@@ -1225,7 +1225,7 @@ const RULES_SAMSUNG = [
     match: function (code) {
       if (!code) return false;
       const c = String(code).trim().toUpperCase();
-      return /^[A-Z][A-Z][D-O][1-9A-V][A-Z0-9]{0,6}(\/\d{1,6})?$/.test(c);
+      return /^[A-Z][A-Z][D-O][1-9A-V][A-Z0-9]{0,6}(\/[A-Z0-9]{1,8})?$/.test(c);
     },
     decode: function (code) {
       if (!code) return null;
@@ -1400,7 +1400,7 @@ const RULES_SAMSUNG = [
     match: function (code) {
       if (!code) return false;
       const c = String(code).trim().toUpperCase();
-      return /^[A-Z]{2}[WXYZABCDEFGHIJKLM][A-L][1-9A-V][A-Z0-9]{0,6}(\/\d{1,6})?$/.test(c);
+      return /^[A-Z]{2}[WXYZABCDEFGHIJKLM][A-L][1-9A-V][A-Z0-9]{0,6}(\/[A-Z0-9]{1,8})?$/.test(c);
     },
     decode: function (code) {
       if (!code) return null;
@@ -1439,7 +1439,7 @@ const RULES_SAMSUNG = [
     match: function (code) {
       if (!code) return false;
       const c = String(code).trim().toUpperCase();
-      return /^[A-Z]{2}[L-W][1-9A-C][1-9A-V][KBI][A-Z]{0,2}(\/\d{1,6})?$/.test(c);
+      return /^[A-Z]{2}[L-W][1-9A-C][1-9A-V][KBI][A-Z]{0,2}(\/[A-Z0-9]{1,8})?$/.test(c);
     },
     decode: function (code) {
       if (!code) return null;
@@ -1477,7 +1477,7 @@ const RULES_SAMSUNG = [
     match: function (code) {
       if (!code) return false;
       const c = String(code).trim().toUpperCase();
-      return /^[A-Z]{2}[L-W][1-9A-C][1-9A-V][KBT][A-Z]{0,2}(\/\d{1,6})?$/.test(c);
+      return /^[A-Z]{2}[L-W][1-9A-C][1-9A-V][KBT][A-Z]{0,2}(\/[A-Z0-9]{1,8})?$/.test(c);
     },
     decode: function (code) {
       if (!code) return null;
