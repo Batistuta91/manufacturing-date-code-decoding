@@ -6960,6 +6960,27 @@ const RULES_ZETES_VERIFIED = [
         pattern: "[Series][YYMMDD][Serial]",
         charTemplate: "....YYMMDD....",
         example: "PSDB2211240003 → 24/11/2022"
+    },
+    {
+        id: "PANASONIC-R13-BATTERY-DATECODE-YM",
+        supplier: "panasonic",
+        supplierLabel: "PANASONIC",
+        family: "סוללות ליתיום (CR-2032 וכו', Panasonic Gobel Energy) - שדה Date code בן 2 תווים: ספרת שנה + חודש",
+        precision: "month",
+        confidence: "medium",
+        sources: ["תווית קרטון CR-2032N/BN (מסופון, 03/12/2026): Date code 69, Shipping month 202609 → 09/2026"],
+        notes: "ספרת שנה (השנה האחרונה שאינה בעתיד) + חודש 1-9; אוקטובר-דצמבר באות X/Y/Z (המקובל בסוללות פנסוניק; O/N/D לא נכללו כדי לא להתנגש עם R5 שבו אות = שבוע). אומת מול Shipping month שעל אותה תווית.",
+        match: function (code) { return /^\d[1-9XYZ]$/.test(String(code).trim()); },
+        decode: function (code) {
+            const c = String(code).trim().toUpperCase();
+            const map = { X: 10, Y: 11, Z: 12 };
+            const month = map[c.charAt(1)] || parseInt(c.charAt(1), 10);
+            if (!month) return null;
+            return { year: ruleYearFromDigit(parseInt(c.charAt(0), 10), month), month: month };
+        },
+        pattern: "[Year1][Month1]",
+        charTemplate: "YM",
+        example: "69 → 09/2026"
     }
 ];
 
